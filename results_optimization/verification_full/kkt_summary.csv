@@ -1,0 +1,7 @@
+﻿condition,residual
+stationarity_frobenius,6.748826994556846e-07
+primal_feasibility,3.552713678800501e-15
+dual_feasibility,0.0
+complementarity_budget,1.428464631535907e-19
+complementarity_lower,4.79110516076449e-22
+complementarity_upper,0.0

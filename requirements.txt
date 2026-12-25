@@ -1,0 +1,6 @@
+# Все компоненты проекта, включая необязательный дашборд.
+-r requirements-optimization.txt
+mesa>=3.3,<4
+solara>=1.40,<2
+anywidget>=0.9,<1
+traitlets>=5

@@ -1,0 +1,4 @@
+﻿budget,constraint_violation,idempotence_error,projection_gap,rounded_violation,binary
+0,0.0,0.0,0.0,0,True
+30,1.4210854715202004e-14,0.0,1.0658141036401503e-14,0,True
+150,0.0,0.0,5.329070518200751e-15,0,True
