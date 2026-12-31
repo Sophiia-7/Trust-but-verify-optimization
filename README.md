@@ -1,158 +1,232 @@
-# Оптимизация индивидуальных преподавательских проверок с учетом социального влияния
+# Trust, but Verify: Optimizing Teacher Checks under Social Influence
 
-Проект по курсу «Методы оптимизации в машинном обучении», НИУ ВШЭ, 2026 г.  
-Авторы: Белявская В. С., Буянова С. Г., Галимнурова К. А.
+**Which students' work should a teacher check when there is only time for 30 out of 150?**
 
-## 1. Задача
+Students influence each other's habits of using AI, so checking one student can also affect their peers. This project builds an adaptive policy that chooses whom to check in each round, observes only the resulting grades, and re-plans. It combines an agent-based model on a social network with a projected gradient method implemented in NumPy.
 
-На основе агентной модели *Trust, but Verify* рассматривается популяция из 150 студентов. Студент может не использовать ИИ, использовать его с проверкой ответов или без проверки. Преподаватель знает исходные стратегии и сеть общения, но после начала курса наблюдает только оценки проверенных работ. В каждый раунд контроля он выбирает не более 30 студентов; цель — максимизировать ожидаемую среднюю долю студентов, проверяющих ответы ИИ, в последних десяти раундах, когда контроль уже прекращен.
+In simulation, the policy raises the share of students who use AI *and* verify its answers to **65.5%**, compared with **52.8%** for random selection with the same number of checks.
 
-## 2. Как работает алгоритм
+*Team project for the course "Optimization Methods in Machine Learning", HSE University, 2026.*
+*Authors: V. S. Belyavskaya, S. G. Buianova, K. A. Galimnurova.*
 
-1. Симулятор генерирует популяцию и начальные стратегии. Алгоритм получает известные исходные параметры.
-2. Перед раундом контроля строится вероятностный прогноз стратегий по истории назначений и оценок.
-3. Для оставшихся раундов решается вспомогательная задача оптимизации. Используются непрерывная релаксация, аналитический градиент, проекция на ограничения бюджета и правило Армихо.
-4. Дробный план округляется. Исполняется только первый столбец плана.
-5. Симулятор формирует оценки и новые скрытые состояния. Алгоритму передаются **только оценки**; по ним обновляется прогноз и пересчитывается оставшийся план. В последующих раундах цикл повторяется.
-6. По завершении траектории симулятор вычисляет фактическую целевую долю. Она отличается от прогнозной цели отдельного пересчета.
+📄 [Full report (PDF, in Russian)](report/main.pdf)
 
-Базовая адаптивная настройка: начальный пробный шаг 1, коэффициент уменьшения 0,2, точность по норме проекционного градиента 10⁻⁶, максимум 500 итераций на пересчет. Метод решает приближенную задачу и не гарантирует глобального оптимума среди всех адаптивных политик.
+## Key results
 
-## 3. Структура проекта
+The target metric is the mean share of students who verify AI answers over the last ten rounds, after checks have stopped. Each strategy was run 50 times (10 synthetic populations × 5 trajectories).
 
-| Файл | Назначение |
+| Strategy | Target share | 95% CI | Checks used |
+|---|---:|---:|---:|
+| No checks | 0.219 | 0.175–0.265 | 0 |
+| Highest-degree students | 0.454 | 0.417–0.488 | 900 |
+| Highest-betweenness students | 0.473 | 0.427–0.516 | 900 |
+| Random, same number of checks as adaptive | 0.528 | 0.483–0.569 | 896 |
+| Random | 0.531 | 0.490–0.572 | 900 |
+| Adaptive, network ignored in the forecast | 0.537 | 0.489–0.590 | 542 |
+| Rotation | 0.548 | 0.503–0.590 | 900 |
+| **Adaptive, network-aware** | **0.655** | **0.611–0.698** | **896** |
+
+- **Better targeting, same effort.** The gain over random selection with the same number of checks is 12.7 percentage points (95% CI 7.7–17.9).
+- **More checks are not always better.** With no effective budget limit (B = 150), the policy used about 1,638 of 4,500 possible checks and reached 0.700. Checking everyone in every round gave 0.598.
+- **Fast on the tested problems.** On a 300-variable problem, our method took 0.37 s and SLSQP took 34.1 s, with nearly identical objective values. With 750 variables, SLSQP hit its 500-iteration limit, while our method converged in 0.84 s.
+
+## The problem
+
+The population has 150 students connected by a social network. Each student is in one of three states:
+
+- does not use AI;
+- uses AI and verifies its answers (the target state);
+- uses AI without verifying.
+
+States change in response to grades and through peer influence. The teacher knows the network and the initial states. Once the course starts, the teacher sees only the grades of checked work, not the students' current states.
+
+The course lasts 60 rounds. Checks are possible in 30 of them, with at most 30 students per round. The goal is to maximize the expected target share in the last ten rounds, when checks have already ended.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Forecast student states] --> B[Optimize the remaining plan]
+    B --> C[Carry out the first round of checks]
+    C --> D[Observe grades]
+    D --> A
+```
+
+1. **Forecast.** The policy estimates the probability of each student's state from past checks and grades, using an approximate Bayesian update.
+2. **Optimize.** It solves a continuous relaxation over all remaining rounds with projected gradient descent, an analytic gradient, projection onto the budget constraints and Armijo line search.
+3. **Act.** The fractional plan is rounded, and only its first round is carried out.
+4. **Update.** The policy receives the new grades, updates the forecast and re-plans. This happens 30 times per course.
+
+Default settings for the adaptive policy: initial step 1, shrink factor 0.2, projected gradient norm tolerance 10⁻⁶, and at most 500 iterations per re-planning step.
+
+The gradient, the projection and the KKT conditions were checked numerically. On a small instance, the solution also matched an exhaustive search.
+
+## Limitations
+
+- All data are synthetic. The results describe behavior inside the model and are not evidence of real educational effects.
+- The method solves an approximate, non-convex problem, so it does not guarantee a globally optimal policy.
+- The policy relies on knowing individual student parameters. Without them, the target share falls to 0.569, and the 95% CI of its difference from random selection includes zero.
+- The network-aware policy also uses more checks than the version that ignores the network, so the gap between them cannot be attributed to network information alone.
+- Checks are distributed unevenly: some students are checked in almost every round.
+
+## Quick start
+
+Python 3.12 is recommended.
+
+```bash
+git clone https://github.com/Sophiia-7/Trust-but-verify-optimization.git
+cd Trust-but-verify-optimization
+
+python -m venv .venv-method
+source .venv-method/bin/activate      # Windows: .venv-method\Scripts\activate
+python -m pip install -r requirements-method.txt
+
+# Run the 21 automated tests
+python -m unittest discover -s optimization -t . -p 'test_*.py' -v
+
+# Solve one planning problem (overwrites its saved output)
+python -m optimization.demo
+
+# Run the full adaptive loop on a small example (overwrites its saved output)
+python -m optimization.integration_demo
+```
+
+All commands should be run from the repository root. The saved results and the report can be viewed without re-running anything.
+
+## Repository structure
+
+| Path | Contents |
 |---|---|
-| model.py | Исходная агентная модель, параметры, генерация популяции, социальные переходы и реакции на проверки. |
-| mesa_model.py, app.py, dashboard.js, dashboard.css | Исходная интерактивная визуализация модели. |
-| ensemble.py, experiments.py, figures.py, network_viz.py, run_all.py | Эксперименты и визуализации исходной агентной модели (не адаптивная оптимизация). |
-| configs/network.json | Параметры новой неоднородной сети и наборы seed. |
-| requirements-method.txt, requirements-adaptive.txt | Зафиксированные версии библиотек для двух серий экспериментов. |
-| optimization/network.py, make_data.py | Формирование сети с подгруппами и различной общительностью, сохранение синтетических популяций. |
-| optimization/dynamics.py | Вероятностный прогноз, условное обновление по оценкам и веса целевой функции после контроля. |
-| optimization/problem.py | Вспомогательный функционал и аналитический градиент. |
-| optimization/method.py | Проекция, градиентный поиск с правилом Армихо, округление дробного плана. |
-| optimization/policy.py | Адаптивная политика: choose() определяет текущие проверки, observe(grades) получает оценки и обновляет прогноз. |
-| optimization/regularization.py | Необязательный квадратичный штраф за концентрацию проверок с учетом уже выполненных назначений. |
-| optimization/simulation.py, integration_demo.py | Запуск фиксированного расписания или адаптивной политики в агентной модели; диагностические показатели и интеграционный пример. |
-| optimization/baselines.py | Альтернативные правила проверок: случайный выбор, очередь, выбор по степени или посредничеству. |
-| optimization/demo.py | Демонстрация одного пересчета. |
-| optimization/experiments_method.py, experiments_armijo.py | Серия 1: настройки метода, сходимость. |
-| optimization/experiments_scaling.py, experiments_solvers.py | Масштабирование и сравнение с SLSQP. |
-| optimization/verification_full.py, verification_kkt.py, test_core.py, test_behavior.py, test_adaptive_experiments.py | Проверки формул, градиента, проектирования, условий оптимальности и взаимодействия политики с симулятором. |
-| optimization/validation.py | Дополнительные эксперименты: крайние случаи, устойчивость данных, воспроизведение исходной модели и точный малый пример. |
-| optimization/figures_behavior.py | Построение рисунков по сохраненным таблицам. |
-| data/synthetic/ | Сгенерированные популяции, характеристики социальных сетей. |
-| results_optimization/ | Численные результаты и журналы экспериментов. |
-| report/ | Отчет проекта. |
+| `model.py` | Original agent-based model: population, peer influence, reactions to checks |
+| `optimization/dynamics.py` | Probabilistic forecast and grade-based update |
+| `optimization/problem.py` | Surrogate objective and analytic gradient |
+| `optimization/method.py` | Projection, Armijo gradient search and rounding |
+| `optimization/policy.py` | Adaptive policy: `choose()` selects checks, `observe(grades)` updates the forecast |
+| `optimization/regularization.py` | Optional penalty for concentrating checks on the same students |
+| `optimization/baselines.py` | Random, rotation, degree and betweenness strategies |
+| `optimization/network.py`, `optimization/make_data.py` | Heterogeneous network and synthetic population generation |
+| `optimization/simulation.py` | Runs fixed schedules or the adaptive policy in the agent-based model |
+| `optimization/demo.py`, `optimization/integration_demo.py` | Single-solve and full-loop examples |
+| `optimization/experiments_*.py` | Solver settings, scaling, SLSQP comparison and policy experiments |
+| `optimization/validation.py` | Edge cases, robustness, original model reproduction and exact small example |
+| `optimization/verification_*.py`, `optimization/test_*.py` | Numerical verification and automated tests |
+| `optimization/figures_behavior.py` | Figures for the adaptive experiments |
+| `configs/network.json` | Network parameters and seeds |
+| `data/synthetic/` | Generated populations and network statistics |
+| `results_optimization/` | Saved results and logs |
+| `report/` | Report source, PDF and figures |
+| `ensemble.py`, `experiments.py`, `figures.py`, `network_viz.py`, `run_all.py` | Experiments and figures for the original model |
+| `app.py`, `mesa_model.py`, `dashboard.js`, `dashboard.css` | Interactive dashboard for the original model |
 
-Имена файлов без префикса в строках таблицы относятся к тому же каталогу, что и первое имя.
+<details>
+<summary><b>Reproducing the experiments</b></summary>
 
-## 4. Установка и воспроизведение
+### Environments
 
-### 4.1. Окружения и случайные числа
+The NetworkX version affects network generation: with seed 0, version 3.6.1 produces 530 edges and version 3.7 produces 559. Reproducing the saved results therefore requires two separate environments.
 
-Рекомендуется Python 3.12. При проверке кода установлено, что версия NetworkX влияет на генерацию исходной сети: например, при seed 0 NetworkX 3.6.1 дает 530 ребер, а NetworkX 3.7 — 559. Поэтому для воспроизведения сохраненных результатов используются **два отдельных окружения**:
-
-| Эксперименты | Файл зависимостей | NetworkX |
+| Experiments | Requirements file | NetworkX |
 |---|---|---|
-| Серия 1, сравнение решателей, масштабирование и проверка метода (7.2, 7.4, 8.1) | requirements-method.txt | 3.6.1 |
-| Синтетические данные для содержательных экспериментов, адаптивная серия и валидация (7.1, 7.3, 8.2) | requirements-adaptive.txt | 3.7 |
+| Solver settings, SLSQP comparison, scaling, verification (report sections 7.2, 7.4, 8.1) | `requirements-method.txt` | 3.6.1 |
+| Synthetic data, adaptive policy, validation (report sections 7.1, 7.3, 8.2) | `requirements-adaptive.txt` | 3.7 |
 
-Эти версии выбраны по итогам повторной проверки сохраненных результатов; полный список исходных версий библиотек команды не был записан. В первом окружении воспроизведены базовое решение, невязки ККТ и интеграционный пример; во втором — результаты пробной адаптивной траектории. Для численных экспериментов время работы может отличаться в зависимости от оборудования.
+These versions were identified by re-checking the saved results, because the full original list of library versions was not recorded. The first environment reproduced the baseline solution, KKT residuals and integration example; the second reproduced a trial adaptive trajectory. Running times depend on hardware.
 
-Seed фиксированы в коде и конфигурации configs/network.json:
+> **Warning:** full reproduction commands overwrite the saved tables. Work in a separate copy of the repository, or add `--tag recheck` to the adaptive experiment and validation commands.
 
-- 0 — пилотные расчеты, первая серия и эксперименты по размерности;
-- 42 — случайные начальные приближения и проверки градиента;
-- 1–3 — набор популяций для настройки, предусмотренный конфигурацией;
-- 101–110 — десять популяций для финальной содержательной серии;
-- в каждом прогоне отдельные воспроизводимые потоки случайных чисел используются для генерации популяции, траектории и случайных назначений; бутстрэп также использует фиксированный seed.
+### Solver experiments
 
-### 4.2. Проверки метода
+In the `.venv-method` environment:
 
-Из корневого каталога проекта (где находятся model.py и папка optimization):
+```bash
+python -m optimization.experiments_method
+python -m optimization.experiments_armijo
+python -m optimization.experiments_scaling
+python -m optimization.experiments_solvers    # may take a long time
+python -m optimization.verification_full
+python -m optimization.demo                   # saves the plan needed by the next command
+python -m optimization.verification_kkt
+```
 
-    python -m venv .venv-method
-    source .venv-method/bin/activate
-    python -m pip install -r requirements-method.txt
+### Adaptive policy experiments
 
-Быстрые автоматические тесты (21 тест):
+Create the second environment:
 
-    python -m unittest discover -s optimization -t . -p 'test_*.py' -v
+```bash
+deactivate
+python -m venv .venv-adaptive
+source .venv-adaptive/bin/activate    # Windows: .venv-adaptive\Scripts\activate
+python -m pip install -r requirements-adaptive.txt
+```
 
-Один расчет и интеграционный пример:
+Start with a short trial run, which does not overwrite the final tables:
 
-    python -m optimization.demo
-    python -m optimization.integration_demo
+```bash
+python -m optimization.experiments_behavior sweep --parameters base --seeds 101 --runs 1 --workers 1 --tag smoke
+```
 
-Воспроизведение первой серии, сравнения и верификации:
+Full runs take a long time, since every adaptive trajectory involves 30 optimizations:
 
-    python -m optimization.experiments_method
-    python -m optimization.experiments_armijo
-    python -m optimization.experiments_scaling
-    python -m optimization.experiments_solvers
-    python -m optimization.verification_full
-    python -m optimization.demo
-    python -m optimization.verification_kkt
+```bash
+python -m optimization.make_data              # only to regenerate the populations
+python -m optimization.experiments_behavior strategies --runs 5 --workers 4
+python -m optimization.experiments_behavior sweep --runs 2 --workers 4
+python -m optimization.validation edge_cases --runs 2 --workers 4
+python -m optimization.validation robustness --runs 2 --workers 4
+```
 
-Последняя команда использует сохраненный дробный план, поэтому перед ней выполняется demo с базовой настройкой. Полный эксперимент по сравнению решателей может занимать продолжительное время.
+`optimization.validation` also provides the `reproduction` (original model) and `small_exact` (exact small example) jobs.
 
-### 4.3. Адаптивная серия
+To rebuild the figures in `report/figures_adaptive` from the saved tables, without new simulations:
 
-Создать отдельное окружение (не заменять NetworkX в первом окружении):
+```bash
+python -m optimization.figures_behavior
+```
 
-    deactivate
-    python -m venv .venv-adaptive
-    source .venv-adaptive/bin/activate
-    python -m pip install -r requirements-adaptive.txt
+The report source, `report/main.tex`, is compiled with XeLaTeX.
 
-Для Windows вместо source используется .venv-method/Scripts/activate либо .venv-adaptive/Scripts/activate в соответствующей оболочке.
+### Random seeds
 
-Генерация синтетических популяций (если нужно повторно создать файлы данных):
+| Seed | Use |
+|---|---|
+| 0 | Pilot runs, solver settings and scaling |
+| 42 | Random starting points and gradient checks |
+| 1–3 | Tuning populations defined in the configuration |
+| 101–110 | Ten populations for the final policy experiments |
 
-    python -m optimization.make_data
+Each run uses separate reproducible random streams for the population, the trajectory and random check assignments. The bootstrap seed is also fixed.
 
-Воспроизведение адаптивной серии:
+</details>
 
-    python -m optimization.experiments_behavior strategies --runs 5 --workers 4
-    python -m optimization.experiments_behavior sweep --runs 2 --workers 4
+<details>
+<summary><b>Guide to the saved results</b></summary>
 
-**Полный запуск длительный:** в каждой адаптивной траектории выполняются 30 оптимизаций; для каждой стратегии и конфигурации моделируются несколько популяций и реализаций. Для пробного запуска без перезаписи финальных таблиц:
+All paths are relative to `results_optimization/`.
 
-    python -m optimization.experiments_behavior sweep --parameters base --seeds 101 --runs 1 --workers 1 --tag smoke
+| Path | Contents |
+|---|---|
+| `series_2_adaptive/strategies_*.csv` | Main comparison: nine strategies, 50 runs each |
+| `series_2_adaptive/sweep_*.csv` | Parameter sweep: 11 configurations, 20 runs each |
+| `series_2_adaptive/trajectories.csv`, `students.csv`, `plans/` | State dynamics, assignment characteristics and examples of checks actually carried out |
+| `validation_adaptive/` | Nine edge cases and nine robustness scenarios, 20 runs each |
+| `series_1/`, `series_1_armijo/` | Solver settings and convergence |
+| `series_scaling/`, `series_solvers/` | Scaling and SLSQP comparison |
+| `verification_full/` | Gradient, projection and KKT checks |
+| `integration_demo/` | Output of the full-loop example |
+| `series_2/`, `validation/` | Preliminary experiments with **fixed schedules**; not results of the adaptive policy |
 
-Для воспроизведения адаптивной валидации (запуск длительный):
+The matrices in `series_2_adaptive/plans/` were recorded after simulation; they are not schedules prepared in advance. In the report, the exact small example refers to fixed control, and the reproduction check refers to the original agent-based model.
 
-    python -m optimization.validation edge_cases --runs 2 --workers 4
-    python -m optimization.validation robustness --runs 2 --workers 4
+</details>
 
-Для дополнительных проверок исходной модели и точного малого примера реализованы задания reproduction и small_exact модуля optimization.validation. Они сохраняются отдельно от старых таблиц при использовании параметра --tag recheck.
+<details>
+<summary><b>Original model dashboard (optional)</b></summary>
 
-Визуализация по уже сохраненным результатам, без повторного запуска симуляций:
+The interactive dashboard shows the original agent-based model, not the adaptive optimization algorithm. In a separate environment:
 
-    python -m optimization.figures_behavior
+```bash
+python -m pip install -r requirements.txt
+solara run app.py
+```
 
-Рисунки адаптивной серии записываются в report/figures_adaptive. Отчет с собранными рисунками находится в report/main.pdf; исходный текст — report/main.tex, для компиляции используется XeLaTeX.
-
-**Важно:** команды полного воспроизведения перезаписывают соответствующие сохраненные таблицы. Для повторных расчетов рекомендуется отдельная копия репозитория; для адаптивных экспериментов можно использовать --tag recheck. Сохраненные результаты доступны без повторного запуска.
-
-### 4.4. Исходный дашборд (необязательно)
-
-В отдельном окружении можно установить requirements.txt и запустить:
-
-    solara run app.py
-
-Интерактивный дашборд относится к исходной агентной модели, а не к алгоритму адаптивной оптимизации.
-
-## 5. Какие результаты уже есть
-
-- results_optimization/series_2_adaptive/strategies_runs.csv и strategies_summary.csv — 50 прогонов на каждую из девяти стратегий (10 популяций × 5 траекторий).
-- sweep_runs.csv и sweep_summary.csv в той же папке — 20 прогонов на конфигурацию (10 × 2), 11 вариантов параметров.
-- trajectories.csv, students.csv, plans/ — динамика долей, характеристики назначений, примеры фактически выполненных проверок. Матрицы в plans/ записаны после симуляции, а не сформированы заранее на весь курс.
-- series_1_armijo/, series_scaling/, series_solvers/, verification_full/ — результаты исследования численного метода.
-- series_2/, validation/ — сохраненные **предварительные эксперименты с фиксированными расписаниями**. Не следует использовать их как результаты адаптивной политики.
-- validation_adaptive/ — завершенные проверки крайних сценариев (edge_runs.csv, edge_cases.csv, edge_summary.csv) и устойчивости к ошибкам исходных данных (robustness_runs.csv, robustness_summary.csv). Для каждого из девяти крайних сценариев и девяти вариантов устойчивости использовано 20 прогонов (10 популяций × 2 траектории). В отчете точная проверка малого примера и воспроизведение исходной модели по-прежнему относятся к фиксированному управлению и исходной модели соответственно.
-
-Для основной адаптивной серии получено 0,655 средней целевой доли против 0,528 при случайных назначениях с таким же реализованным числом проверок. В пределах синтетической модели разность составляет 12,7 процентного пункта. При неизвестных индивидуальных коэффициентах целевая доля падает до 0,569; парный интервал разности со случайным отбором включает ноль. При B = 150 адаптивная политика дает долю 0,700 против 0,598 при принудительном контроле всех. Реальные образовательные эффекты из этого не следуют.
-
-Результаты отчета записаны по сохраненным таблицам. Чтобы прочитать отчет или воспроизвести его рисунки, полный повторный расчет симуляций не требуется.
+</details>
