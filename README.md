@@ -7,7 +7,7 @@ Students influence each other's habits of using AI, so checking one student can 
 In simulation, the policy raises the share of students who use AI *and* verify its answers to **65.5%**, compared with **52.8%** for random selection with the same number of checks.
 
 *Team project for the course "Optimization Methods in Machine Learning", HSE University, 2026.*
-*Authors: V. S. Belyavskaya, S. G. Buianova, K. A. Galimnurova.*
+*Authors: V. S. Beliavskaia, S. G. Buianova, K. A. Galimnurova.*
 
 📄 [Full report (PDF, in Russian)](report/main.pdf)
 
